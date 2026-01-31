@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Meus Jogos</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background: url("fundo.jpg") no-repeat center center fixed;
+  background-size: cover;
+  padding: 20px;
+}
+
+.container {
+  max-width: 420px;
+  margin: auto;
+  background: rgba(255,255,255,0.95);
+  padding: 20px;
+  border-radius: 16px;
+  box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+}
+
+.header {
+  text-align: center;
+}
+
+.player-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 15px;
+}
+
+.avatar {
+  width: 45px;
+  height: 45px;
+  border-radius: 50%;
+  background: #2196F3;
+  color: white;
+  font-size: 20px;
+  font-weight: bold;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+select, input, button {
+  width: 100%;
+  margin-top: 10px;
+  padding: 10px;
+  font-size: 15px;
+  border-radius: 8px;
+}
+
+button {
+  border: none;
+  cursor: pointer;
+}
+
+.btn-win { background: #4CAF50; color: white; }
+.btn-loss { background: #F44336; color: white; }
+.btn-add { background: #2196F3; color: white; }
+
+.resumo {
+  margin-top: 15px;
+  padding: 10px;
+  background: #f2f2f2;
+  border-radius: 10px;
+  font-size: 14px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+  <div class="header">
+    <h2> Meus Jogos em 2026 </h2>
+  </div>
+
+  <!-- AVATAR + SELECT -->
+  <div class="player-box">
+    <div id="avatar" class="avatar" onclick="trocarFoto()">?</div>
+    <select id="playerSelect" onchange="updateChart()"></select>
+  </div>
+
+  <!-- INPUT OCULTO PARA FOTO -->
+  <input type="file" id="fileInput" accept="image/*" hidden onchange="salvarFoto(event)">
+
+  <!-- ADICIONAR JOGADOR -->
+  <input id="newPlayer" placeholder="Novo adversário">
+  <button class="btn-add" onclick="addPlayer()">Adicionar adversário</button>
+
+  <!-- RESULTADOS -->
+  <button class="btn-win" onclick="addResult('vitoria')">Ganhei</button>
+  <button class="btn-loss" onclick="addResult('derrota')">Perdi</button>
+
+  <!-- GRÁFICO -->
+  <canvas id="chart"></canvas>
+
+  <!-- RESUMO GERAL -->
+  <div class="resumo" id="resumoGeral"></div>
+
+</div>
+
+<script>
+let data = JSON.parse(localStorage.getItem("jogos")) || {};
+let chart;
+
+function save() {
+  localStorage.setItem("jogos", JSON.stringify(data));
+}
+
+function loadPlayers() {
+  const select = document.getElementById("playerSelect");
+  select.innerHTML = "";
+  Object.keys(data).forEach(p => {
+    let opt = document.createElement("option");
+    opt.value = p;
+    opt.textContent = p;
+    select.appendChild(opt);
+  });
+}
+
+function addPlayer() {
+  const name = newPlayer.value.trim();
+  if (!name || data[name]) return;
+
+  data[name] = { vitorias: 0, derrotas: 0, foto: null };
+  save();
+  loadPlayers();
+  playerSelect.value = name;
+  newPlayer.value = "";
+  updateChart();
+}
+
+function addResult(type) {
+  const p = playerSelect.value;
+  if (!p) return;
+
+  if (type === "vitoria") data[p].vitorias++;
+  else data[p].derrotas++;
+
+  save();
+  updateChart();
+}
+
+function trocarFoto() {
+  fileInput.click();
+}
+
+function salvarFoto(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = () => {
+    const p = playerSelect.value;
+    data[p].foto = reader.result;
+    save();
+    updateAvatar(p);
+  };
+  reader.readAsDataURL(file);
+}
+
+function updateAvatar(name) {
+  const avatar = document.getElementById("avatar");
+  avatar.innerHTML = "";
+
+  if (data[name].foto) {
+    const img = document.createElement("img");
+    img.src = data[name].foto;
+    avatar.appendChild(img);
+  } else {
+    avatar.textContent = name[0].toUpperCase();
+  }
+}
+
+function updateResumo() {
+  let totalV = 0, totalD = 0;
+
+  Object.values(data).forEach(p => {
+    totalV += p.vitorias;
+    totalD += p.derrotas;
+  });
+
+  resumoGeral.innerHTML = `
+    <strong>Resumo geral</strong><br>
+    Total de jogos: ${totalV + totalD}<br>
+    Vitórias: ${totalV}<br>
+    Derrotas: ${totalD}
+  `;
+}
+
+function updateChart() {
+  const p = playerSelect.value;
+  if (!p) return;
+
+  updateAvatar(p);
+  updateResumo();
+
+  const v = data[p].vitorias;
+  const d = data[p].derrotas;
+  const total = v + d;
+  const perc = total ? Math.round((v / total) * 100) : 0;
+
+  if (chart) chart.destroy();
+
+  chart = new Chart(document.getElementById("chart"), {
+    type: "bar",
+    data: {
+      labels: ["Jogos", "Vitórias", "Derrotas", "% Vitória"],
+      datasets: [{
+        data: [total, v, d, perc],
+        backgroundColor: ["#90CAF9", "#4CAF50", "#F44336", "#81C784"]
+      }]
+    },
+    options: {
+      scales: { y: { beginAtZero: true } }
+      
+    }
+  });
+}
+
+loadPlayers();
+updateChart();
+</script>
+
+</body>
+</html>
